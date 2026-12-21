@@ -363,6 +363,60 @@ describe('createComponents', () => {
     });
   });
 
+  it('omits output components reachable only through an unused input schema', () => {
+    const child = z.object({ name: z.string() }).meta({ id: 'Child' });
+    const parent = z.object({ child }).meta({ id: 'Parent' });
+    const choice = z.union([parent, z.string()]).meta({ unusedIO: 'input' });
+    const registry = createRegistry({ schemas: { Choice: choice } });
+
+    const { schemas } = createComponents(registry, {});
+
+    expect(Object.keys(schemas ?? {}).sort()).toEqual([
+      'Child',
+      'Choice',
+      'Parent',
+    ]);
+    expect(schemas?.Parent).toMatchObject({
+      properties: { child: { $ref: '#/components/schemas/Child' } },
+    });
+  });
+
+  it('does not overwrite an input whose name matches an unused output', () => {
+    const count = z.object({ count: z.number() }).meta({ id: 'ItemOutput' });
+    const text = z.object({ text: z.string() }).meta({ id: 'Item' });
+    const choice = z.union([count, text]).meta({ unusedIO: 'input' });
+    const registry = createRegistry({ schemas: { Choice: choice } });
+
+    const { schemas } = createComponents(registry, {});
+
+    expect(schemas?.ItemOutput).toMatchObject({
+      properties: { count: { type: 'number' } },
+    });
+  });
+
+  it('keeps shared child outputs referenced by a response', () => {
+    const child = z.object({ name: z.string() }).meta({ id: 'SharedChild' });
+    const parent = z.object({ child }).meta({ id: 'SharedParent' });
+    const choice = z.union([parent, z.string()]).meta({ unusedIO: 'input' });
+    const registry = createRegistry({ schemas: { Choice: choice } });
+    registry.addResponse(
+      {
+        description: 'Shared parent',
+        content: { 'application/json': { schema: parent } },
+      },
+      ['test'],
+    );
+
+    const { schemas } = createComponents(registry, {});
+
+    expect(schemas?.SharedParentOutput).toMatchObject({
+      properties: { child: { $ref: '#/components/schemas/SharedChildOutput' } },
+    });
+    expect(schemas?.SharedChildOutput).toMatchObject({
+      additionalProperties: false,
+    });
+  });
+
   it('should handle an auto registered schema component which is referenced in a request', () => {
     const zodSchema = z
       .object({
