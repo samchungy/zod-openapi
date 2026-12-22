@@ -98,6 +98,38 @@ const deleteInvalidJsonSchemaFields = (
   delete jsonSchema.$id;
 };
 
+const keepReferencedComponents = (
+  components: Record<string, core.JSONSchema.JSONSchema>,
+  roots: unknown[],
+  refPath: string,
+) => {
+  const referenced = new Set<string>();
+  const collectRefs = (value: unknown): void => {
+    if (!value || typeof value !== 'object') {
+      return;
+    }
+    if (
+      '$ref' in value &&
+      typeof value.$ref === 'string' &&
+      value.$ref.startsWith(refPath)
+    ) {
+      referenced.add(value.$ref.slice(refPath.length));
+    }
+    Object.values(value).forEach(collectRefs);
+  };
+
+  roots.forEach(collectRefs);
+  // Iterating the set also visits newly discovered dependencies once.
+  for (const id of referenced) {
+    collectRefs(components[id]);
+  }
+  for (const id of Object.keys(components)) {
+    if (!referenced.has(id)) {
+      delete components[id];
+    }
+  }
+};
+
 export const createSchemas = <
   T extends Record<string, { zodType: core.$ZodType }>,
 >(
@@ -245,6 +277,25 @@ export const createSchemas = <
       }
       parsedComponents[key] = manualComponent;
     }
+  }
+
+  // Zod walks every manual schema in both directions. An unused input
+  // schema can therefore produce output definitions for its children.
+  // Discard those before renaming, unless another output needs them.
+  const manual = ctx.registry.components.schemas.manual;
+  if (
+    ctx.io === 'output' &&
+    [...manual.values()].some(
+      ({ zodType }) => globalRegistry.get(zodType)?.unusedIO === 'input',
+    )
+  ) {
+    const roots = [parsedJsonSchema.schemas.zodOpenApiCreateSchema];
+    for (const [id, { input, zodType }] of manual) {
+      if (!input.used && globalRegistry.get(zodType)?.unusedIO !== 'input') {
+        roots.push(parsedJsonSchema.schemas[id]);
+      }
+    }
+    keepReferencedComponents(parsedComponents, roots, refPath);
   }
 
   const componentsToRename = renameComponents(
