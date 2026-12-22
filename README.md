@@ -940,22 +940,18 @@ You can also set a global suffix for output schemas or use `z.looseObject()` and
 
 ## Supported OpenAPI Versions
 
-Currently the following versions of OpenAPI are supported
-
-- `3.1.0` (minimum version)
-- `3.1.1`
-
-Setting the `openapi` field will change how the some of the components are rendered.
+Set `openapi` in `createDocument` or `openapiVersion` in `createSchema` to select the OpenAPI version. The version determines how a nullable string is represented.
 
 ```ts
-createDocument({
-  openapi: '3.1.0',
+import * as z from 'zod/v4';
+import { createSchema } from 'zod-openapi';
+
+const { schema } = createSchema(z.string().nullable(), {
+  openapiVersion: '3.1.0',
 });
 ```
 
-As an example `z.string().nullable()` will be rendered differently
-
-`3.0.0`
+For OpenAPI `3.0.0` through `3.0.3`, the library emits `nullable: true`.
 
 ```json
 {
@@ -964,11 +960,11 @@ As an example `z.string().nullable()` will be rendered differently
 }
 ```
 
-`3.1.0`
+For OpenAPI `3.1.0`, `3.1.1`, and `3.2.0`, the library emits `anyOf` with a separate `null` branch.
 
 ```json
 {
-  "type": ["string", "null"]
+  "anyOf": [{ "type": "string" }, { "type": "null" }]
 }
 ```
 
