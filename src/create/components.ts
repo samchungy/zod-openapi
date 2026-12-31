@@ -328,7 +328,7 @@ export const createRegistry = (
         parameterObject.examples = examplesObject;
       }
 
-      if (isRequired(parameter, 'input')) {
+      if (inLocation === 'path' || isRequired(parameter, 'input')) {
         parameterObject.required = true;
       }
 

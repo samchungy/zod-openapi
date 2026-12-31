@@ -59,6 +59,24 @@ describe('createParameters', () => {
     ]);
   });
 
+  it('should require path parameters even when the schema accepts undefined', () => {
+    const locale = z.string().default('en');
+    const parameters = createParameters(
+      {
+        path: z.object({ locale, id: z.string().optional() }),
+        query: z.object({ locale }),
+      },
+      createRegistry(),
+      ['test'],
+    );
+
+    expect(parameters).toEqual<oas32.ParameterObject[]>([
+      { in: 'path', name: 'locale', schema: {}, required: true },
+      { in: 'path', name: 'id', schema: {}, required: true },
+      { in: 'query', name: 'locale', schema: {} },
+    ]);
+  });
+
   it('should mark preprocess parameters as required', () => {
     const requestParams: ZodOpenApiParameters = {
       header: z.object({
